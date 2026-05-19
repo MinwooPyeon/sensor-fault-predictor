@@ -56,7 +56,7 @@ class Trainer:
 
     def _epoch(self, loader: DataLoader, train: bool) -> float:
         self.model.train(train)
-        total = 0.0
+        total, count = 0.0, 0
         with torch.set_grad_enabled(train):
             for X_b, y_b in loader:
                 X_b, y_b = X_b.to(self.device), y_b.to(self.device)
@@ -67,8 +67,10 @@ class Trainer:
                     loss.backward()
                     torch.nn.utils.clip_grad_norm_(self.model.parameters(), max_norm=1.0)
                     self.optimizer.step()
-                total += loss.item() * len(y_b)
-        return total / sum(len(b[1]) for b in loader)
+                n = len(y_b)
+                total += loss.item() * n
+                count += n
+        return total / count
 
     def _loader(self, X, y, batch_size, shuffle) -> DataLoader:
         ds = TensorDataset(torch.from_numpy(X), torch.from_numpy(y))

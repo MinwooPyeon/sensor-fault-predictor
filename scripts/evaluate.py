@@ -6,16 +6,14 @@ import argparse
 import sys
 from pathlib import Path
 
-import numpy as np
 import torch
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from src.data_loader import FEATURE_COLS, load
-from src.evaluator import nasa_score, plot_loss, plot_predictions, rmse
+from src.data_loader import load
+from src.evaluator import nasa_score, plot_predictions, rmse
 from src.model import LSTMPredictor
 from src.preprocessor import Preprocessor
-from sklearn.model_selection import train_test_split
 
 
 def parse_args():
@@ -34,25 +32,35 @@ def main():
     results_dir = Path(__file__).parent.parent / "results"
     model_path  = results_dir / f"model_{args.dataset}.pt"
 
+    if not model_path.exists():
+        print(f"Error: 모델 파일을 찾을 수 없습니다: {model_path}")
+        print("먼저 train.py를 실행하세요.")
+        raise SystemExit(1)
+
     df = load(data_path, max_rul=args.max_rul)
     prep = Preprocessor(window=args.window)
-    X, y = prep.fit_transform(df)
-    _, X_val, _, y_val = train_test_split(X, y, test_size=0.2, random_state=42)
+    _, _, X_val, y_val = prep.fit_transform(df)
 
     device = "cpu"
-    model = LSTMPredictor(input_dim=X.shape[2], hidden_dim=args.hidden, num_layers=args.layers)
-    model.load_state_dict(torch.load(model_path, map_location="cpu"))
+    model = LSTMPredictor(input_dim=X_val.shape[2], hidden_dim=args.hidden, num_layers=args.layers)
+
+    checkpoint = torch.load(model_path, map_location="cpu", weights_only=True)
+    state_dict = checkpoint.get("model_state_dict", checkpoint)
+    model.load_state_dict(state_dict)
     model.eval()
 
     with torch.no_grad():
         y_pred = model(torch.from_numpy(X_val).to(device)).cpu().numpy()
 
-    r = rmse(y_val, y_pred)
-    s = nasa_score(y_val, y_pred)
-    print(f"RMSE      : {r:.4f}")
+    y_val_real  = y_val  * args.max_rul
+    y_pred_real = y_pred * args.max_rul
+
+    r = rmse(y_val_real, y_pred_real)
+    s = nasa_score(y_val_real, y_pred_real)
+    print(f"RMSE      : {r:.4f} cycles")
     print(f"NASA Score: {s:.2f}")
 
-    plot_predictions(y_val, y_pred, save_path=str(results_dir / f"pred_{args.dataset}.png"))
+    plot_predictions(y_val_real, y_pred_real, save_path=str(results_dir / f"pred_{args.dataset}.png"))
     print(f"그래프 저장: results/pred_{args.dataset}.png")
 
 

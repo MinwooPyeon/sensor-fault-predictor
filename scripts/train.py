@@ -79,7 +79,11 @@ def main():
     print(f"\n  RMSE      : {r:.4f} cycles")
     print(f"  NASA Score: {s:.2f}")
 
-    torch.save(model.state_dict(), results_dir / f"model_{args.dataset}.pt")
+    torch.save({
+        "model_state_dict": model.state_dict(),
+        "hyperparams": vars(args),
+        "metrics": {"rmse": float(r), "nasa_score": float(s)},
+    }, results_dir / f"model_{args.dataset}.pt")
     plot_loss(trainer.history, save_path=str(results_dir / f"loss_{args.dataset}.png"))
     plot_predictions(y_val_real, y_pred_real, save_path=str(results_dir / f"pred_{args.dataset}.png"))
     print(f"\n모델 저장: results/model_{args.dataset}.pt")
